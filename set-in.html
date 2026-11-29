@@ -13,11 +13,11 @@
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
     <link href="style.css" rel="stylesheet">
 </head>
-<body>
+<body data-auth="admin">
 
     <div class="app-shell">
         <header class="header">
-            <a href="admin.html" class="back-btn" id="back-btn" aria-label="Back"><i class="bi bi-chevron-left"></i></a>
+            <a href="boarding-vans.html" class="back-btn" aria-label="Back"><i class="bi bi-chevron-left"></i></a>
             <div>
                 <p class="header-label">Boarding</p>
                 <h1 class="header-title">Van IN</h1>
@@ -42,14 +42,15 @@
 
                     <div>
                         <label for="plate-number" class="field-label">Van License Number</label>
-                        <input type="text" id="plate-number" class="form-control input-vanit" placeholder="ABC 1234">
+                        <input type="text" id="plate-number" class="form-control input-vanit" autocomplete="off">
                     </div>
                 </div>
 
+                <p class="text-danger small mb-0 ms-1" id="form-error" hidden></p>
+
                 <!-- Opens the confirmation pop-up below -->
                 <div class="page-action">
-                    <button type="button" class="btn btn-vanit-primary w-100"
-                            data-bs-toggle="modal" data-bs-target="#confirm-in">Confirm IN</button>
+                    <button type="button" class="btn btn-vanit-primary w-100" id="confirm-in-btn">Confirm IN</button>
                 </div>
 
             </div>
@@ -57,27 +58,64 @@
 
     </div>
 
-
-    <!-- Confirmation pop-up: "Yes, Set IN" goes to the passengers page -->
+    <!-- Confirmation pop-up: "Yes, Set IN" goes to the boarding list -->
     <div class="modal fade" id="confirm-in" tabindex="-1" aria-labelledby="confirm-in-title" aria-hidden="true">
         <div class="modal-dialog modal-dialog-centered modal-confirm">
             <div class="modal-content">
                 <h2 class="modal-title" id="confirm-in-title">Set status to IN?</h2>
-                <p class="text-muted-custom small mb-1">Van ABC 1234 will be marked as arrived. The IN time will be recorded in the arrived history.</p>
-                <a href="boarding-vans.html" class="btn btn-confirm btn-confirm-in">Yes, Set IN</a>
+                <p class="text-muted-custom small mb-1" id="confirm-in-text"></p>
+                <button type="button" class="btn btn-confirm btn-confirm-in" id="confirm-in-yes">Yes, Set IN</button>
                 <button type="button" class="btn btn-cancel" data-bs-dismiss="modal">Cancel</button>
             </div>
         </div>
     </div>
 
+    <script src="api.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
     <script>
-        // Remember the driver's van and route so the GPS and map pages can use them.
-        document.querySelector('#confirm-in .btn-confirm-in').addEventListener('click', function () {
-            var plate = document.getElementById('plate-number').value.trim().toUpperCase() || 'ABC 1234';
-            var route = document.querySelector('input[name="route"]:checked').value;
-            try { localStorage.setItem('vanit.driver', JSON.stringify({ plate: plate, route: route })); } catch (e) {}
-        });
+        (function () {
+            var plateInput = document.getElementById('plate-number');
+            var error = document.getElementById('form-error');
+            var confirmText = document.getElementById('confirm-in-text');
+            var modal = null;
+            var chosen = null;   // { id, plate } of the van found by the typed plate number
+
+            function showError(msg) {
+                error.textContent = msg;
+                error.hidden = false;
+            }
+
+            // Find the registered van by its plate number, then ask for confirmation
+            document.getElementById('confirm-in-btn').addEventListener('click', function () {
+                error.hidden = true;
+                var plate = plateInput.value.trim().toUpperCase().replace(/\s+/g, ' ');
+                if (!plate) return showError('Type the van license number.');
+
+                VanItApi.get('/vans').then(function (data) {
+                    var van = data.vans.filter(function (v) { return v.plate === plate; })[0];
+                    if (!van) throw new Error('No registered van has this license number.');
+                    chosen = van;
+                    confirmText.textContent = 'Van ' + van.plate + ' will be marked as IN. ' +
+                        'The IN time will be recorded in the trip history.';
+                    modal = modal || new bootstrap.Modal(document.getElementById('confirm-in'));
+                    modal.show();
+                }).catch(function (err) { showError(err.message); });
+            });
+
+            document.getElementById('confirm-in-yes').addEventListener('click', function () {
+                if (!chosen) return;
+                var route = document.querySelector('input[name="route"]:checked').value;
+                var btn = this;
+                btn.disabled = true;
+                VanItApi.post('/vans/' + chosen.id + '/in', { route: route }).then(function () {
+                    location.href = 'boarding-vans.html';
+                }).catch(function (err) {
+                    btn.disabled = false;
+                    modal.hide();
+                    showError(err.message);
+                });
+            });
+        })();
     </script>
 </body>
 </html>

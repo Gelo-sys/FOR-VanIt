@@ -13,7 +13,7 @@
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
     <link href="style.css" rel="stylesheet">
 </head>
-<body>
+<body data-auth="admin">
 
     <div class="app-shell">
         <!-- Header -->
@@ -32,38 +32,44 @@
         <main class="main">
             <div class="content">
 
-                <!-- Plate + driver on the left, route on the right.
-                     To add a van, copy one van-row. -->
-                <div class="card-vanit card-list">
-                    <div class="van-row">
-                        <div>
-                            <p class="van-plate">ABC 1234</p>
-                            <p class="van-info">Driver: Jungkick S.</p>
-                        </div>
-                        <span class="van-info">Lipa</span>
-                    </div>
-                    <div class="van-row">
-                        <div>
-                            <p class="van-plate">XYZ 5678</p>
-                            <p class="van-info">Driver: Banana T.</p>
-                        </div>
-                        <span class="van-info">San Pablo</span>
-                    </div>
-                    <div class="van-row">
-                        <div>
-                            <p class="van-plate">DEF 9012</p>
-                            <p class="van-info">Driver: Applelina N.</p>
-                        </div>
-                        <span class="van-info">Lipa</span>
-                    </div>
-                </div>
+                <!-- Plate + driver on the left, route on the right. Filled from the database. -->
+                <div class="card-vanit card-list" id="van-list"></div>
+
+                <p class="text-muted-custom small mb-0 ms-1" id="no-vans" hidden>No vans registered yet.</p>
+                <p class="text-danger small mb-0 ms-1" id="load-error" hidden></p>
 
             </div>
         </main>
 
     </div>
 
+    <script src="api.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
     <script src="admin-menu.js"></script>
+    <script>
+        (function () {
+            var list = document.getElementById('van-list');
+
+            VanItApi.get('/vans').then(function (data) {
+                document.getElementById('no-vans').hidden = data.vans.length > 0;
+                data.vans.forEach(function (v) {
+                    var row = document.createElement('div');
+                    row.className = 'van-row';
+                    row.innerHTML =
+                        '<div><p class="van-plate"></p><p class="van-info"></p></div>' +
+                        '<span class="van-info van-route"></span>';
+                    row.querySelector('.van-plate').textContent = v.plate;
+                    row.querySelector('.van-info').textContent =
+                        'Driver: ' + (v.driverName || 'Not assigned');
+                    row.querySelector('.van-route').textContent = v.routeName || '—';
+                    list.appendChild(row);
+                });
+            }).catch(function (err) {
+                var el = document.getElementById('load-error');
+                el.textContent = err.message;
+                el.hidden = false;
+            });
+        })();
+    </script>
 </body>
 </html>

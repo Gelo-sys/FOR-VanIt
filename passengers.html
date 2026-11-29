@@ -13,14 +13,14 @@
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
     <link href="style.css" rel="stylesheet">
 </head>
-<body>
+<body data-auth="any">
 
     <div class="app-shell">
         <!-- Header -->
         <header class="header">
-            <a href="set-in.html" class="back-btn" aria-label="Back"><i class="bi bi-chevron-left"></i></a>
+            <a href="driver.html" class="back-btn" id="back-btn" aria-label="Back"><i class="bi bi-chevron-left"></i></a>
             <div>
-                <p class="header-label">Van ABC 1234</p>
+                <p class="header-label" id="van-label">Van</p>
                 <h1 class="header-title">Passengers</h1>
             </div>
         </header>
@@ -29,8 +29,11 @@
         <main class="main">
             <div class="content">
 
+                <p class="text-danger small mb-0 ms-1" id="load-error" hidden></p>
+                <p class="text-muted-custom small mb-0 ms-1" id="not-in" hidden>Passengers can be counted only while the van is IN.</p>
+
                 <!-- Counter card -->
-                <div class="card-vanit" id="counter-card" data-capacity="16" data-start="0">
+                <div class="card-vanit">
                     <span class="field-label mb-0">Boarded</span>
 
                     <div class="counter-row">
@@ -48,7 +51,7 @@
                     <div class="progress capacity-bar">
                         <div class="progress-bar" id="capacity-fill" style="width: 0%"></div>
                     </div>
-                    <p class="van-info" id="capacity-text">0 of 16</p>
+                    <p class="van-info" id="capacity-text">0 of 0</p>
                 </div>
 
             </div>
@@ -56,43 +59,69 @@
 
     </div>
 
+    <script src="api.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
-    <!-- Passenger counter. Frontend only: the number resets when the page reloads. -->
     <script>
-        // Seat count and starting number are set in the HTML:
-        //   <div id="counter-card" data-capacity="16" data-start="0">
-        const card = document.getElementById("counter-card");
-        const CAPACITY = Number(card.dataset.capacity);
-        let count = Number(card.dataset.start);
+        // A driver counts their own van. An admin counts a van chosen with ?van=<id>
+        // (the boarding list links here).
+        (function () {
+            var role = VanItApi.session() ? VanItApi.session().user.role : null;
+            var vanId = new URLSearchParams(location.search).get('van');
+            var van = null;
+            var busy = false;
 
-        const countEl = document.getElementById("count");
-        const fillEl = document.getElementById("capacity-fill");
-        const textEl = document.getElementById("capacity-text");
-        const minusBtn = document.getElementById("minus-btn");
-        const plusBtn = document.getElementById("plus-btn");
+            var countEl = document.getElementById('count');
+            var fillEl = document.getElementById('capacity-fill');
+            var textEl = document.getElementById('capacity-text');
+            var minusBtn = document.getElementById('minus-btn');
+            var plusBtn = document.getElementById('plus-btn');
 
-        // Redraws the number, the bar and the text so they always agree
-        function update() {
-            countEl.textContent = count;
-            fillEl.style.width = (count / CAPACITY * 100) + "%";
-            textEl.textContent = count + " of " + CAPACITY;
+            function showError(err) {
+                var el = document.getElementById('load-error');
+                el.textContent = err.message;
+                el.hidden = false;
+            }
 
-            // Stop at 0 and at full capacity
-            minusBtn.disabled = count <= 0;
-            plusBtn.disabled = count >= CAPACITY;
-        }
+            function paint() {
+                var count = van.boarded;
+                var open = van.status === 'in';
+                countEl.textContent = count;
+                fillEl.style.width = (count / van.capacity * 100) + '%';
+                textEl.textContent = count + ' of ' + van.capacity;
+                document.getElementById('van-label').textContent = 'Van ' + van.plate;
+                document.getElementById('not-in').hidden = open;
+                minusBtn.disabled = !open || busy || count <= 0;
+                plusBtn.disabled = !open || busy || count >= van.capacity;
+            }
 
-        minusBtn.addEventListener("click", function () {
-            count = count - 1;
-            update();
-        });
+            function change(newCount) {
+                busy = true;
+                paint();
+                var path = role === 'admin' ? '/vans/' + vanId + '/passengers' : '/driver/van/passengers';
+                VanItApi.put(path, { count: newCount }).then(function (data) {
+                    van = data.van;
+                }).catch(showError).then(function () {
+                    busy = false;
+                    paint();
+                });
+            }
 
-        plusBtn.addEventListener("click", function () {
-            count = count + 1;
-            update();
-        });
+            minusBtn.addEventListener('click', function () { change(van.boarded - 1); });
+            plusBtn.addEventListener('click', function () { change(van.boarded + 1); });
 
-        update();
+            if (role === 'driver') {
+                document.getElementById('back-btn').setAttribute('href', 'driver.html');
+                VanItApi.get('/driver/van').then(function (data) { van = data.van; paint(); }).catch(showError);
+            } else if (role === 'admin') {
+                document.getElementById('back-btn').setAttribute('href', 'boarding-vans.html');
+                if (!vanId) { location.replace('boarding-vans.html'); return; }
+                VanItApi.get('/vans').then(function (data) {
+                    van = data.vans.filter(function (v) { return v.id === vanId; })[0];
+                    if (!van) throw new Error('Van not found.');
+                    paint();
+                }).catch(showError);
+            }
+        })();
     </script>
 </body>
 </html>

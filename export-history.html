@@ -13,7 +13,7 @@
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
     <link href="style.css" rel="stylesheet">
 </head>
-<body>
+<body data-auth="admin">
 
     <div class="app-shell">
         <!-- Header -->
@@ -32,73 +32,22 @@
         <main class="main">
             <div class="content">
 
-                <!-- Date range. The script below hides days outside the range. -->
+                <!-- Date range. Changing it reloads the trips from the database. -->
                 <div class="card-vanit card-outlined date-filter">
                     <label for="date-from" class="date-filter-label">Date range</label>
-                    <input type="date" id="date-from" class="date-input" value="2026-11-01" aria-label="From date">
+                    <input type="date" id="date-from" class="date-input" aria-label="From date">
                     <span class="date-filter-to">to</span>
-                    <input type="date" id="date-to" class="date-input" value="2026-11-09" aria-label="To date">
+                    <input type="date" id="date-to" class="date-input" aria-label="To date">
                 </div>
 
-                <!-- One history-day per date. data-date must be YYYY-MM-DD.
-                     Inside, one van-row per trip: plate + duration, IN and OUT chips. -->
-                <section class="history-day" data-date="2026-11-09">
-                    <h2 class="history-date">Mon, Nov 9, 2026</h2>
-                    <div class="card-vanit card-list card-outlined">
-                        <div class="van-row">
-                            <div>
-                                <p class="van-plate">ABC 1234</p>
-                                <p class="van-info">Duration: 46 min</p>
-                            </div>
-                            <div class="time-chips">
-                                <span class="pill pill-in pill-time">IN 5:00 AM</span>
-                                <span class="pill pill-out pill-time">OUT 5:46 AM</span>
-                            </div>
-                        </div>
-                        <div class="van-row">
-                            <div>
-                                <p class="van-plate">XYZ 5678</p>
-                                <p class="van-info">Duration: 96 min</p>
-                            </div>
-                            <div class="time-chips">
-                                <span class="pill pill-in pill-time">IN 5:46 AM</span>
-                                <span class="pill pill-out pill-time">OUT 7:22 AM</span>
-                            </div>
-                        </div>
-                    </div>
-                </section>
-
-                <section class="history-day" data-date="2026-11-08">
-                    <h2 class="history-date">Sun, Nov 8, 2026</h2>
-                    <div class="card-vanit card-list card-outlined">
-                        <div class="van-row">
-                            <div>
-                                <p class="van-plate">DEF 9012</p>
-                                <p class="van-info">Duration: 45 min</p>
-                            </div>
-                            <div class="time-chips">
-                                <span class="pill pill-in pill-time">IN 6:10 AM</span>
-                                <span class="pill pill-out pill-time">OUT 6:55 AM</span>
-                            </div>
-                        </div>
-                        <div class="van-row">
-                            <div>
-                                <p class="van-plate">GHI 3456</p>
-                                <p class="van-info">Duration: 73 min</p>
-                            </div>
-                            <div class="time-chips">
-                                <span class="pill pill-in pill-time">IN 7:02 AM</span>
-                                <span class="pill pill-out pill-time">OUT 8:15 AM</span>
-                            </div>
-                        </div>
-                    </div>
-                </section>
+                <!-- One history-day per date, one van-row per trip. Filled from the database. -->
+                <div id="history"></div>
 
                 <p class="text-muted-custom small mb-0 ms-1" id="no-records" hidden>No trips in this date range.</p>
+                <p class="text-danger small mb-0 ms-1" id="load-error" hidden></p>
 
-                <!-- Frontend only: this button just shows the toast until a backend exists -->
                 <div class="page-action">
-                    <button type="button" class="btn btn-vanit-primary w-100" data-toast="Successfully export file.">Export file</button>
+                    <button type="button" class="btn btn-vanit-primary w-100" id="export-btn">Export file</button>
                 </div>
 
             </div>
@@ -106,36 +55,83 @@
 
     </div>
 
+    <script src="api.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
     <script src="admin-menu.js"></script>
     <script src="toast.js"></script>
-    <!-- Date range filter. Frontend only: hides the days already on the page. -->
     <script>
         (function () {
-            var fromInput = document.getElementById("date-from");
-            var toInput = document.getElementById("date-to");
-            var days = document.querySelectorAll(".history-day");
-            var noRecords = document.getElementById("no-records");
+            var fromInput = document.getElementById('date-from');
+            var toInput = document.getElementById('date-to');
+            var history = document.getElementById('history');
+            var noRecords = document.getElementById('no-records');
+            var errorEl = document.getElementById('load-error');
 
-            function filterDays() {
-                var from = fromInput.value;   // "YYYY-MM-DD", or "" if cleared
-                var to = toInput.value;
-                var shown = 0;
+            // Default: the last 7 days, through today
+            toInput.value = VanItApi.today();
+            fromInput.value = VanItApi.addDays(toInput.value, -6);
 
-                days.forEach(function (day) {
-                    // YYYY-MM-DD text sorts the same way as the dates themselves
-                    var date = day.dataset.date;
-                    var inRange = (!from || date >= from) && (!to || date <= to);
-                    day.hidden = !inRange;
-                    if (inRange) shown += 1;
-                });
-
-                noRecords.hidden = shown > 0;
+            function trips() {
+                return VanItApi.get('/trips?from=' + fromInput.value + '&to=' + toInput.value);
             }
 
-            fromInput.addEventListener("change", filterDays);
-            toInput.addEventListener("change", filterDays);
-            filterDays();
+            function render(rows) {
+                history.innerHTML = '';
+                var byDate = {};
+                var order = [];
+                rows.forEach(function (t) {
+                    if (!byDate[t.date]) { byDate[t.date] = []; order.push(t.date); }
+                    byDate[t.date].push(t);
+                });
+                order.forEach(function (date) {
+                    var section = document.createElement('section');
+                    section.className = 'history-day';
+                    section.innerHTML = '<h2 class="history-date"></h2>' +
+                        '<div class="card-vanit card-list card-outlined"></div>';
+                    section.querySelector('.history-date').textContent = VanItApi.fmtDay(date);
+                    var card = section.querySelector('.card-list');
+                    byDate[date].forEach(function (t) {
+                        var row = document.createElement('div');
+                        row.className = 'van-row';
+                        row.innerHTML =
+                            '<div><p class="van-plate"></p><p class="van-info"></p></div>' +
+                            '<div class="time-chips">' +
+                                '<span class="pill pill-in pill-time"></span>' +
+                                '<span class="pill pill-out pill-time"></span>' +
+                            '</div>';
+                        row.querySelector('.van-plate').textContent = t.plate;
+                        row.querySelector('.van-info').textContent =
+                            'Duration: ' + t.durationMinutes + ' min | ' + (t.routeName || '');
+                        row.querySelector('.pill-in').textContent = 'IN ' + VanItApi.fmtTime(t.inAt);
+                        row.querySelector('.pill-out').textContent = 'OUT ' + VanItApi.fmtTime(t.outAt);
+                        card.appendChild(row);
+                    });
+                    history.appendChild(section);
+                });
+                noRecords.hidden = rows.length > 0;
+            }
+
+            function load() {
+                errorEl.hidden = true;
+                trips().then(function (data) {
+                    render(data.trips);
+                }).catch(function (err) {
+                    errorEl.textContent = err.message;
+                    errorEl.hidden = false;
+                });
+            }
+
+            fromInput.addEventListener('change', load);
+            toInput.addEventListener('change', load);
+
+            document.getElementById('export-btn').addEventListener('click', function () {
+                var name = 'vanit-report-' + fromInput.value + '-to-' + toInput.value + '.csv';
+                VanItApi.download('/trips/export?from=' + fromInput.value + '&to=' + toInput.value, name)
+                    .then(function () { showToast('Report exported.'); })
+                    .catch(function (err) { alert(err.message); });
+            });
+
+            load();
         })();
     </script>
 </body>

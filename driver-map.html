@@ -13,13 +13,13 @@
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
     <link href="style.css" rel="stylesheet">
 </head>
-<body>
+<body data-auth="driver">
 
     <div class="app-shell">
         <header class="header">
             <a href="gps.html" class="back-btn" aria-label="Back"><i class="bi bi-chevron-left"></i></a>
             <div>
-                <p class="header-label">Van ABC 1234</p>
+                <p class="header-label" id="van-label">Van</p>
                 <h1 class="header-title">My Live Van Map</h1>
             </div>
         </header>
@@ -27,13 +27,9 @@
         <main class="main">
             <div class="content">
 
-                <!-- CSS-only map placeholder (roads are drawn by .map-box).
-                     The dot sits on the vertical road (left 38% + half the road width). -->
-                <div class="map-live map-tall" id="map" hidden aria-label="Map showing the van's location"></div>
-                <div class="map-box map-tall" id="map-placeholder" role="img" aria-label="Map showing Van ABC 1234">
-                    <span class="map-dot map-dot-in" title="Van ABC 1234"
-                          style="left: calc(38% + 0.375rem); top: 80%; transform: translate(-50%, -50%);"></span>
-                </div>
+                <p class="text-muted-custom small mb-0 ms-1" id="map-note">Loading map...</p>
+                <div class="map-live map-tall" id="map" hidden aria-label="Map showing the van and the route"></div>
+                <p class="small mb-0 ms-1" id="route-info" hidden></p>
 
                 <!-- Opens the End Trip confirmation below -->
                 <div class="page-action">
@@ -45,47 +41,109 @@
         </main>
     </div>
 
-    <!-- End Trip confirmation: "Yes, End Trip" goes back to the driver dashboard -->
+    <!-- End Trip confirmation: "Yes, End Trip" stops GPS sharing and records the trip -->
     <div class="modal fade" id="confirm-end" tabindex="-1" aria-labelledby="confirm-end-title" aria-hidden="true">
         <div class="modal-dialog modal-dialog-centered modal-confirm">
             <div class="modal-content">
                 <h2 class="modal-title" id="confirm-end-title">End trip?</h2>
-                <p class="text-muted-custom small mb-1">This trip will be marked as completed and recorded.</p>
-                <a href="driver.html" class="btn btn-confirm btn-confirm-out">Yes, End Trip</a>
+                <p class="text-muted-custom small mb-1">GPS sharing will stop and this trip will be marked as completed and recorded.</p>
+                <button type="button" class="btn btn-confirm btn-confirm-out" id="confirm-end-btn">Yes, End Trip</button>
                 <button type="button" class="btn btn-cancel" data-bs-dismiss="modal">Cancel</button>
             </div>
         </div>
     </div>
 
-<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
-<script src="config.js"></script>
-<script src="maps.js"></script>
-<script>
-    // Real map of this van. Falls back to the placeholder if Google Maps cannot load.
-    (function () {
-        var drv = VanItMaps.driver();
-        var mapEl = document.getElementById('map');
-        var placeholder = document.getElementById('map-placeholder');
-        var map, marker, ready = false;
+    <script src="api.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="config.js"></script>
+    <script src="maps.js"></script>
+    <script src="tracker.js"></script>
+    <script>
+        (function () {
+            var mapEl = document.getElementById('map');
+            var note = document.getElementById('map-note');
+            var routeInfo = document.getElementById('route-info');
+            var map = null, marker = null, plate = null, routeKey = null;
+            var routeLines = [], lastRoute = null;
 
-        VanItMaps.load().then(function () {
-            VanItMaps.showReal(placeholder, mapEl);
-            map = VanItMaps.createMap(mapEl, VanItMaps.DEFAULT_CENTER, 16);
-            ready = true;
-            follow();
-            setInterval(follow, 3000);
-        }).catch(function () { /* keep placeholder */ });
+            function distanceM(a, b) {
+                var R = 6371000, toRad = Math.PI / 180;
+                var dLat = (b.lat - a.lat) * toRad, dLng = (b.lng - a.lng) * toRad;
+                var h = Math.pow(Math.sin(dLat / 2), 2) +
+                        Math.cos(a.lat * toRad) * Math.cos(b.lat * toRad) * Math.pow(Math.sin(dLng / 2), 2);
+                return 2 * R * Math.asin(Math.sqrt(h));
+            }
 
-        function follow() {
-            if (!ready) return;
-            var me = VanItMaps.store.active().filter(function (v) { return v.plate === drv.plate; })[0];
-            if (!me) return;                                  // GPS sharing is OFF
-            var pos = { lat: me.lat, lng: me.lng };
-            if (marker) { marker.position = pos; }
-            else { VanItMaps.createMarker(map, pos, 'Van ' + drv.plate, 'in').then(function (m) { marker = m; }); }
-            map.panTo(pos);
-        }
-    })();
-</script>
+            VanItApi.get('/driver/van').then(function (data) {
+                plate = data.van.plate;
+                routeKey = data.van.route;
+                document.getElementById('van-label').textContent = 'Van ' + plate;
+                return VanItMaps.load();
+            }).then(function () {
+                mapEl.hidden = false;
+                note.hidden = true;
+                map = VanItMaps.createMap(mapEl, VanItMaps.DEFAULT_CENTER, 15);
+                if (routeKey) {
+                    var dest = VanItMaps.DESTINATIONS[routeKey];
+                    VanItMaps.createMarker(map, { lat: dest.lat, lng: dest.lng }, 'Destination: ' + dest.name, 'out');
+                }
+                follow();
+                setInterval(follow, 3000);
+            }).catch(function (err) {
+                note.textContent = 'Map unavailable: ' + err.message;
+                note.hidden = false;
+            });
+
+            // Moves the van marker and redraws the blue route line when the van has moved
+            function follow() {
+                if (!map) return;
+                VanItApi.get('/driver/van').then(function (data) {
+                    var loc = data.van.location;
+                    if (!loc) {
+                        note.textContent = 'GPS sharing is OFF. Turn it on in GPS Sharing to show the van and the route.';
+                        note.hidden = false;
+                        routeInfo.hidden = true;
+                        return;
+                    }
+                    note.hidden = true;
+                    var pos = { lat: loc.lat, lng: loc.lng };
+                    if (marker) { marker.position = pos; }
+                    else { VanItMaps.createMarker(map, pos, 'Van ' + plate, 'in').then(function (m) { marker = m; }); }
+                    map.panTo(pos);
+
+                    // Redraw the route when the van has moved 100 m or more, or every minute
+                    if (!lastRoute || Date.now() - lastRoute.at > 60000 || distanceM(lastRoute, pos) >= 100) {
+                        drawRoute(pos);
+                    }
+                }).catch(function () {});
+            }
+
+            function drawRoute(pos) {
+                if (!routeKey) return;
+                lastRoute = { lat: pos.lat, lng: pos.lng, at: Date.now() };
+                VanItMaps.drawRoute(map, pos, routeKey, routeLines).then(function (result) {
+                    routeLines = result.lines;
+                    routeInfo.textContent = 'Blue line: route to ' + VanItMaps.DESTINATIONS[routeKey].name +
+                                            ' | about ' + result.minutes + ' min by car';
+                    routeInfo.hidden = false;
+                }).catch(function (err) {
+                    routeInfo.textContent = 'Route not available: ' + err.message;
+                    routeInfo.hidden = false;
+                });
+            }
+
+            document.getElementById('confirm-end-btn').addEventListener('click', function () {
+                var btn = this;
+                btn.disabled = true;
+                VanItTracker.stop();
+                VanItApi.post('/driver/van/end').then(function () {
+                    location.href = 'driver.html';
+                }).catch(function (err) {
+                    btn.disabled = false;
+                    alert(err.message);
+                });
+            });
+        })();
+    </script>
 </body>
 </html>

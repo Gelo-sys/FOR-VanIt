@@ -13,7 +13,7 @@
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
     <link href="style.css" rel="stylesheet">
 </head>
-<body>
+<body data-auth="admin">
 
     <div class="app-shell">
         <!-- Header -->
@@ -39,30 +39,30 @@
                     <div class="row g-3">
                         <div class="col-6">
                             <label for="first-name" class="field-label">First name</label>
-                            <input type="text" id="first-name" class="form-control input-vanit" placeholder="Juan" autocomplete="given-name">
+                            <input type="text" id="first-name" class="form-control input-vanit" autocomplete="given-name">
                         </div>
                         <div class="col-6">
                             <label for="last-name" class="field-label">Last name</label>
-                            <input type="text" id="last-name" class="form-control input-vanit" placeholder="Dela Cruz" autocomplete="family-name">
+                            <input type="text" id="last-name" class="form-control input-vanit" autocomplete="family-name">
                         </div>
                         <div class="col-6">
                             <label for="middle-name" class="field-label">Middle name</label>
-                            <input type="text" id="middle-name" class="form-control input-vanit" placeholder="Santos (optional)" autocomplete="additional-name">
+                            <input type="text" id="middle-name" class="form-control input-vanit" autocomplete="additional-name">
                         </div>
                         <div class="col-6">
                             <label for="suffix" class="field-label">Suffix</label>
-                            <input type="text" id="suffix" class="form-control input-vanit" placeholder="Jr., III" autocomplete="honorific-suffix">
+                            <input type="text" id="suffix" class="form-control input-vanit" autocomplete="honorific-suffix">
                         </div>
                     </div>
 
                     <div>
                         <label for="username" class="field-label">Username</label>
-                        <input type="text" id="username" class="form-control input-vanit" placeholder="juan.dc" autocomplete="username">
+                        <input type="text" id="username" class="form-control input-vanit" autocomplete="off">
                     </div>
 
                     <div>
                         <label for="password" class="field-label">Temporary password</label>
-                        <input type="password" id="password" class="form-control input-vanit" placeholder="••••••••" autocomplete="new-password">
+                        <input type="password" id="password" class="form-control input-vanit" autocomplete="new-password">
                     </div>
 
                     <div>
@@ -78,9 +78,10 @@
 
                 </div>
 
-                <!-- Frontend only: shows the toast, then goes back to the dashboard -->
+                <p class="text-danger small mb-0 ms-1" id="form-error" hidden></p>
+
                 <div class="page-action">
-                    <a href="admin.html" class="btn btn-vanit-primary w-100" data-toast="Successfully created an account.">Save account</a>
+                    <button type="button" class="btn btn-vanit-primary w-100" id="save-btn">Save account</button>
                 </div>
 
             </div>
@@ -88,8 +89,39 @@
 
     </div>
 
+    <script src="api.js"></script>
+    <script src="password-toggle.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
     <script src="admin-menu.js"></script>
     <script src="toast.js"></script>
+    <script>
+        (function () {
+            var saveBtn = document.getElementById('save-btn');
+            var error = document.getElementById('form-error');
+            var fields = ['first-name', 'last-name', 'middle-name', 'suffix', 'username', 'password'];
+
+            saveBtn.addEventListener('click', function () {
+                error.hidden = true;
+                saveBtn.disabled = true;
+                var body = {
+                    firstName: document.getElementById('first-name').value,
+                    lastName: document.getElementById('last-name').value,
+                    middleName: document.getElementById('middle-name').value,
+                    suffix: document.getElementById('suffix').value,
+                    username: document.getElementById('username').value,
+                    password: document.getElementById('password').value,
+                    role: document.querySelector('input[name="role"]:checked').value
+                };
+                VanItApi.post('/accounts', body).then(function () {
+                    showToast('Successfully created an account.');
+                    setTimeout(function () { location.href = 'admin.html'; }, 1200);
+                }).catch(function (err) {
+                    error.textContent = err.message;
+                    error.hidden = false;
+                    saveBtn.disabled = false;
+                });
+            });
+        })();
+    </script>
 </body>
 </html>

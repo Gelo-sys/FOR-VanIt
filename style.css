@@ -340,12 +340,6 @@ body {
     color: #fff;
 }
 
-/* Wrapper for the main button at the bottom of a page */
-.page-action {
-    margin-top: 0.5rem;
-}
-
-
 /* ---------- Forms ---------- */
 .field-label {
     display: block;
@@ -360,10 +354,6 @@ body {
     border-radius: 0.625rem;
 }
 
-.input-vanit::placeholder {
-    color: #7a8594;
-    opacity: 1;
-}
 
 .input-vanit:focus {
     border-color: var(--navy);
@@ -703,59 +693,6 @@ body {
 
 
 
-/* ---------- Map placeholder (live-map.html) ----------
-   Drawn with CSS only: two "roads" and the van dots.
-   Replace the whole .map-box with a real map later. */
-.map-box {
-    position: relative;
-    height: 14.375rem;
-    overflow: hidden;
-    background-color: #e8efe6;
-    border: 1px solid #d5dfd3;
-    border-radius: 0.75rem;
-}
-
-/* Real Google map (same size as the placeholder it replaces) */
-.map-live {
-    height: 14.375rem;
-    border: 1px solid #d5dfd3;
-    border-radius: 0.75rem;
-    overflow: hidden;
-}
-.map-live.map-tall { height: 20rem; }
-
-.map-box::before,                     /* horizontal road */
-.map-box::after {                     /* vertical road */
-    content: "";
-    position: absolute;
-    background-color: #d5dfd3;
-}
-
-.map-box::before {
-    left: 0;
-    right: 0;
-    top: 50%;
-    height: 0.75rem;
-}
-
-.map-box::after {
-    top: 0;
-    bottom: 0;
-    left: 38%;
-    width: 0.75rem;
-}
-
-.map-dot {
-    position: absolute;
-    z-index: 1;
-    width: 1.125rem;
-    height: 1.125rem;
-    border: 2px solid #fff;
-    border-radius: 50%;
-}
-
-.map-dot-in  { background-color: var(--green); }
-.map-dot-out { background-color: var(--orange); }
 
 /* Taller map on the driver's "My Live Van Map" (475px in Figma) */
 .map-tall {
@@ -839,10 +776,6 @@ section>.section-label {
 
 .van-list .van-row+.van-row {
     border-top: 0;
-}
-
-.van-list .van-row:not(.d-none)~.van-row:not(.d-none) {
-    border-top: 1px solid var(--line);
 }
 
 .van-row .text-muted-custom {
@@ -1142,7 +1075,6 @@ section>.section-label {
     .date-filter-to { font-size: 1rem; }
     .history-date   { font-size: 1.25rem; }
 
-    .map-box { height: 26rem; }
     .map-tall { height: 34rem; }
     .map-live { height: 26rem; }
     .map-live.map-tall { height: 34rem; }
@@ -1156,8 +1088,6 @@ section>.section-label {
     .trip-duration { font-size: 1.125rem; }
     .pill-completed { font-size: 0.875rem; }
 
-    .tab-link { font-size: 1rem; }
-
     .counter-btn {
         width: 4.5rem;
         height: 4.5rem;
@@ -1169,7 +1099,6 @@ section>.section-label {
     .gps-banner { font-size: 1.125rem; }
     .data-row   { font-size: 1.125rem; }
 
-    .modal-confirm { max-width: 24rem; }
     .modal-confirm .modal-title  { font-size: 1.25rem; }
     .btn-confirm, .btn-cancel    { font-size: 1.0625rem; }
 
@@ -1233,11 +1162,6 @@ section>.section-label {
         font-size: 1rem;
     }
 
-    /* The main button sits at the bottom of the screen, like Figma */
-    .page-action {
-        margin-top: auto;
-    }
-
     .start { padding-top: 10rem; }
     .tagline { margin-bottom: 7rem; }
     .start .btn { max-width: 40rem; }
@@ -1247,5 +1171,56 @@ section>.section-label {
     .gps-banner { font-size: 0.9375rem; }
     .data-row   { font-size: 0.9375rem; }
 
-    .modal-confirm { max-width: 18rem; }
+    }
+
+/* Password field with a show/hide button (password-toggle.js) */
+.password-wrap { position: relative; }
+.password-wrap .input-vanit { padding-right: 2.75rem; }
+.password-toggle {
+    position: absolute;
+    top: 50%;
+    right: 0.5rem;
+    transform: translateY(-50%);
+    border: 0;
+    background: none;
+    padding: 0.25rem 0.5rem;
+    color: #6c757d;
+    font-size: 1.15rem;
+    line-height: 1;
 }
+.password-toggle:focus-visible { outline: 2px solid currentColor; border-radius: 0.25rem; }
+/* Hide the browser's own reveal button so there is only one eye */
+input::-ms-reveal, input::-ms-clear { display: none; }
+
+/* =====================================================================
+   3. PLACEMENT (phones and computers)
+   ===================================================================== */
+
+/* Fills the screen height. On phones 100vh is taller than the visible area
+   (the browser's address bar takes space), so 100dvh is used where supported. */
+.app-shell { min-height: 100vh; min-height: 100dvh; }
+
+/* The main button (Login, Save, Confirm IN, End Trip...) is the last item of the page.
+   It sticks to the bottom of the screen, so it stays in place while the page scrolls.
+   The background hides the content that scrolls behind it. */
+.page-action {
+    position: sticky;
+    bottom: 0;
+    z-index: 5;
+    margin-top: auto;
+    padding: 0.75rem 0 max(0.75rem, env(safe-area-inset-bottom));
+    background-color: var(--cream);
+}
+
+/* Pop-ups are always centred horizontally. Bootstrap centres a dialog with automatic
+   side margins, so the width limit must keep those margins. */
+.modal-dialog.modal-confirm {
+    width: calc(100% - 2rem);
+    max-width: 24rem;
+    margin: 0 auto;
+}
+@media (max-width: 575.98px) {
+    .modal-dialog.modal-confirm { max-width: 20rem; }
+}
+.modal-confirm .modal-content { text-align: center; }
+.btn-confirm, .btn-cancel { width: 100%; }

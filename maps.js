@@ -1,25 +1,22 @@
-// VanIt Google Maps helper.
+// VanIt Google Maps helper (maps.js).
 // Used by live-map.html (admin), driver-map.html (driver) and commuter-view.html (ETA).
+// Van locations come from the backend (see api.js); this file only draws them.
 //
-// - VanItMaps.load()       loads the Google Maps JavaScript API once (needs config.js).
-// - VanItMaps.store        shared van locations. This prototype has no backend, so it uses
-//                          localStorage (same browser only). Replace the store with API/DB
-//                          calls later; the pages only use the functions below.
-// - VanItMaps.etaMinutes() driving time from a van to its route destination (Routes API).
+// - VanItMaps.load()        loads the Google Maps JavaScript API once (needs config.js)
+// - VanItMaps.createMap()   creates a map inside an element
+// - VanItMaps.createMarker()
+// - VanItMaps.etaMinutes()  driving time from a van to its route destination (Routes API)
 //
-// If the key is missing or Google rejects it, load() rejects and every page keeps its
-// CSS placeholder map, so the prototype still works.
+// If the key is missing or Google rejects it, load() rejects and the page shows a message.
 (function () {
     var cfg = window.VANIT_CONFIG || {};
-    var STORE_KEY = 'vanit.vanLocations';
-    var STALE_MS = 60 * 1000;              // a van that has not sent a location for 60 s is dropped
 
     // Approximate route end points. Replace with the exact drop-off points of each route.
     var DESTINATIONS = {
         'lipa':      { lat: 13.9411, lng: 121.1631, name: 'Lipa' },
         'san-pablo': { lat: 14.0683, lng: 121.3258, name: 'San Pablo' }
     };
-    var DEFAULT_CENTER = { lat: 14.2795, lng: 121.1269 };   // same placeholder point used in gps.js
+    var DEFAULT_CENTER = { lat: 14.2795, lng: 121.1269 };
 
     var loading = null;
 
@@ -46,42 +43,6 @@
         return loading;
     }
 
-    // ---- shared van locations ------------------------------------------------
-    function readAll() {
-        try { return JSON.parse(localStorage.getItem(STORE_KEY)) || {}; } catch (e) { return {}; }
-    }
-    function writeAll(all) {
-        try { localStorage.setItem(STORE_KEY, JSON.stringify(all)); } catch (e) { /* storage blocked */ }
-    }
-    var store = {
-        save: function (plate, route, lat, lng) {
-            var all = readAll();
-            all[plate] = { plate: plate, route: route, lat: lat, lng: lng, ts: Date.now() };
-            writeAll(all);
-        },
-        remove: function (plate) {
-            var all = readAll();
-            delete all[plate];
-            writeAll(all);
-        },
-        // Only vans that sent a location recently (location is shared only while the driver app is open).
-        active: function () {
-            var all = readAll(), now = Date.now(), out = [];
-            Object.keys(all).forEach(function (k) {
-                if (now - all[k].ts <= STALE_MS) out.push(all[k]);
-            });
-            return out;
-        }
-    };
-
-    // ---- current driver (set on set-in.html) ----------------------------------
-    function driver() {
-        var d = {};
-        try { d = JSON.parse(localStorage.getItem('vanit.driver')) || {}; } catch (e) {}
-        return { plate: d.plate || 'ABC 1234', route: d.route || 'lipa' };
-    }
-
-    // ---- map + markers -------------------------------------------------------
     function createMap(el, center, zoom) {
         return new google.maps.Map(el, {
             center: center || DEFAULT_CENTER,
@@ -105,7 +66,6 @@
         });
     }
 
-    // ---- ETA (Routes API) ----------------------------------------------------
     function etaMinutes(origin, routeKey) {
         var dest = DESTINATIONS[routeKey];
         if (!dest) return Promise.reject(new Error('Unknown route'));
@@ -124,15 +84,40 @@
         });
     }
 
-    // Swap the CSS placeholder for the real map.
-    function showReal(placeholderEl, mapEl) {
-        placeholderEl.hidden = true;
-        mapEl.hidden = false;
+    // Draws the driving route from the van to the route's destination as a blue line.
+    // Replaces the previous line. Resolves to { lines, minutes }.
+    function drawRoute(map, origin, routeKey, previousLines) {
+        var dest = DESTINATIONS[routeKey];
+        if (!dest) return Promise.reject(new Error('This van has no route yet.'));
+        return google.maps.importLibrary('routes').then(function (lib) {
+            return lib.Route.computeRoutes({
+                origin: { lat: origin.lat, lng: origin.lng },
+                destination: { lat: dest.lat, lng: dest.lng },
+                travelMode: 'DRIVING',
+                routingPreference: 'TRAFFIC_AWARE',
+                fields: ['path', 'durationMillis']
+            });
+        }).then(function (res) {
+            var r = res.routes && res.routes[0];
+            if (!r) throw new Error('No route found');
+            (previousLines || []).forEach(function (line) { line.setMap(null); });
+            return Promise.resolve(r.createPolylines()).then(function (lines) {
+                lines.forEach(function (line) {
+                    line.setOptions({ strokeColor: '#1a73e8', strokeWeight: 6, strokeOpacity: 0.9 });
+                    line.setMap(map);
+                });
+                return { lines: lines, minutes: Math.max(1, Math.round(r.durationMillis / 60000)) };
+            });
+        });
     }
 
     window.VanItMaps = {
-        load: load, store: store, driver: driver, createMap: createMap, createMarker: createMarker,
-        etaMinutes: etaMinutes, showReal: showReal,
-        DESTINATIONS: DESTINATIONS, DEFAULT_CENTER: DEFAULT_CENTER
+        drawRoute: drawRoute,
+        load: load,
+        createMap: createMap,
+        createMarker: createMarker,
+        etaMinutes: etaMinutes,
+        DESTINATIONS: DESTINATIONS,
+        DEFAULT_CENTER: DEFAULT_CENTER
     };
 })();

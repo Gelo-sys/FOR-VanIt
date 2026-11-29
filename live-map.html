@@ -13,7 +13,7 @@
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
     <link href="style.css" rel="stylesheet">
 </head>
-<body>
+<body data-auth="admin">
 
     <div class="app-shell">
         <!-- Header -->
@@ -32,96 +32,93 @@
         <main class="main">
             <div class="content">
 
-                <!-- Map placeholder drawn with CSS. Green dot = IN, orange dot = OUT.
-                     A real map can replace this whole div later. -->
-                <div class="map-live" id="map" hidden aria-label="Map showing van locations"></div>
-                <div class="map-box" id="map-placeholder" role="img" aria-label="Map placeholder showing van locations">
-                    <span class="map-dot map-dot-in"  style="left: 22%; top: 20%;"></span>
-                    <span class="map-dot map-dot-in"  style="left: 76%; top: 18%;"></span>
-                    <span class="map-dot map-dot-out" style="left: 60%; top: 64%;"></span>
-                </div>
+                <p class="text-danger small mb-0 ms-1" id="map-note" hidden></p>
+                <div class="map-live map-tall" id="map" hidden aria-label="Map showing van locations"></div>
 
                 <!-- Plate + route and last update on the left, status pill on the right -->
-                <div class="card-vanit card-list" id="van-list">
-                    <div class="van-row">
-                        <div>
-                            <p class="van-plate">ABC 1234</p>
-                            <p class="van-info">Lipa | Last update: 10 sec ago</p>
-                        </div>
-                        <span class="pill pill-in">IN</span>
-                    </div>
-                    <!-- Placeholder row (from Figma) until real van data is connected -->
-                    <div class="van-row">
-                        <div>
-                            <p class="van-plate">Route destination</p>
-                            <p class="van-info">From driver-selected route</p>
-                        </div>
-                        <span class="pill pill-out">OUT</span>
-                    </div>
-                </div>
+                <div class="card-vanit card-list" id="van-list"></div>
+                <p class="text-muted-custom small mb-0 ms-1" id="no-vans" hidden>No van is sharing its location right now.</p>
 
-                <p class="text-muted-custom small mb-0 ms-1">Visible only while the driver app is open.</p>
+                <p class="text-muted-custom small mb-0 ms-1">Shown only while the driver has GPS sharing on.</p>
 
             </div>
         </main>
 
     </div>
 
+    <script src="api.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
     <script src="admin-menu.js"></script>
     <script src="config.js"></script>
     <script src="maps.js"></script>
     <script>
-        // Admin live map: every van that is currently sharing its location.
-        // Without a Google Maps key the CSS placeholder and the sample rows stay as they are.
         (function () {
             var mapEl = document.getElementById('map');
-            var placeholder = document.getElementById('map-placeholder');
+            var note = document.getElementById('map-note');
             var list = document.getElementById('van-list');
-            var sample = list.innerHTML;
-            var map, markers = {}, fitted = false;
+            var map = null, markers = {}, fitted = false, ready = false;
 
             VanItMaps.load().then(function () {
-                VanItMaps.showReal(placeholder, mapEl);
+                ready = true;
+                mapEl.hidden = false;
                 map = VanItMaps.createMap(mapEl, VanItMaps.DEFAULT_CENTER, 13);
                 refresh();
-                setInterval(refresh, 5000);
-            }).catch(function () { /* keep placeholder */ });
+            }).catch(function (err) {
+                note.textContent = 'Map unavailable: ' + err.message;
+                note.hidden = false;
+                refresh();
+            });
 
-            function label(route) { return route === 'san-pablo' ? 'San Pablo' : 'Lipa'; }
+            function label(routeName) { return routeName || 'No route'; }
 
             function refresh() {
-                var vans = VanItMaps.store.active();
-                var seen = {}, bounds = new google.maps.LatLngBounds();
+                VanItApi.get('/vans/live').then(function (data) {
+                    var vans = data.vans;
+                    document.getElementById('no-vans').hidden = vans.length > 0;
 
-                vans.forEach(function (v) {
-                    var pos = { lat: v.lat, lng: v.lng };
-                    seen[v.plate] = true;
-                    bounds.extend(pos);
-                    if (markers[v.plate]) { markers[v.plate].position = pos; }
-                    else {
-                        markers[v.plate] = null;                       // reserve while the marker loads
-                        VanItMaps.createMarker(map, pos, v.plate + ' | ' + label(v.route), 'in')
-                            .then(function (m) { markers[v.plate] = m; });
+                    if (ready) {
+                        var seen = {}, bounds = new google.maps.LatLngBounds();
+                        vans.forEach(function (v) {
+                            var pos = { lat: v.location.lat, lng: v.location.lng };
+                            seen[v.id] = true;
+                            bounds.extend(pos);
+                            if (markers[v.id]) {
+                                markers[v.id].position = pos;
+                            } else {
+                                markers[v.id] = null;   // reserved while the marker loads
+                                VanItMaps.createMarker(map, pos, v.plate + ' | ' + label(v.routeName), v.status)
+                                    .then(function (m) { markers[v.id] = m; });
+                            }
+                        });
+                        Object.keys(markers).forEach(function (id) {      // van stopped sharing
+                            if (!seen[id]) {
+                                if (markers[id]) markers[id].map = null;
+                                delete markers[id];
+                            }
+                        });
+                        if (vans.length && !fitted) { map.fitBounds(bounds, 60); fitted = true; }
                     }
-                });
-                Object.keys(markers).forEach(function (plate) {          // van stopped sharing
-                    if (!seen[plate]) { if (markers[plate]) markers[plate].map = null; delete markers[plate]; }
-                });
-                if (vans.length && !fitted) { map.fitBounds(bounds, 60); fitted = true; }
 
-                if (!vans.length) { list.innerHTML = sample; return; }
-                list.innerHTML = '';
-                vans.forEach(function (v) {
-                    var secs = Math.round((Date.now() - v.ts) / 1000);
-                    var row = document.createElement('div');
-                    row.className = 'van-row';
-                    row.innerHTML = '<div><p class="van-plate"></p><p class="van-info"></p></div><span class="pill pill-in">IN</span>';
-                    row.querySelector('.van-plate').textContent = v.plate;
-                    row.querySelector('.van-info').textContent = label(v.route) + ' | Last update: ' + secs + ' sec ago';
-                    list.appendChild(row);
-                });
+                    list.innerHTML = '';
+                    vans.forEach(function (v) {
+                        var secs = Math.round((Date.now() - v.location.ts) / 1000);
+                        var row = document.createElement('div');
+                        row.className = 'van-row';
+                        row.innerHTML = '<div><p class="van-plate"></p><p class="van-info"></p></div>' +
+                                        '<span class="pill"></span>';
+                        row.querySelector('.van-plate').textContent = v.plate;
+                        row.querySelector('.van-info').textContent =
+                            label(v.routeName) + ' | Last update: ' + secs + ' sec ago';
+                        var pill = row.querySelector('.pill');
+                        pill.className = 'pill pill-' + v.status;
+                        pill.textContent = VanItApi.STATUS_LABELS[v.status];
+                        list.appendChild(row);
+                    });
+                }).catch(function () { /* try again on the next refresh */ });
             }
+
+            setInterval(refresh, 5000);
+            refresh();
         })();
     </script>
 </body>

@@ -13,16 +13,14 @@
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
     <link href="style.css" rel="stylesheet">
 </head>
-<body>
+<body data-auth="driver">
 
-    <!-- Driver landing page (after login). Based on the Figma "My Van History"
-         screen, which is no longer a tab during a trip. -->
     <div class="app-shell">
         <!-- Header. Back = log out to the start page. -->
         <header class="header">
-            <a href="index.html" class="back-btn" aria-label="Log out"><i class="bi bi-chevron-left"></i></a>
+            <a href="index.html" class="back-btn" data-logout aria-label="Log out"><i class="bi bi-chevron-left"></i></a>
             <div>
-                <p class="header-label">Driver | Van ABC 1234</p>
+                <p class="header-label" id="van-label">Driver</p>
                 <h1 class="header-title">Dashboard</h1>
             </div>
         </header>
@@ -31,16 +29,17 @@
         <main class="main">
             <div class="content">
 
-                <!-- Date range. The script below hides days outside the range
-                     and recounts the three stats. -->
+                <p class="text-danger small mb-0 ms-1" id="load-error" hidden></p>
+
+                <!-- Date range. Changing it reloads the trips from the database. -->
                 <div class="card-vanit card-outlined date-filter">
                     <label for="date-from" class="date-filter-label">Date range</label>
-                    <input type="date" id="date-from" class="date-input" value="2026-11-01" aria-label="From date">
+                    <input type="date" id="date-from" class="date-input" aria-label="From date">
                     <span class="date-filter-to">to</span>
-                    <input type="date" id="date-to" class="date-input" value="2026-11-09" aria-label="To date">
+                    <input type="date" id="date-to" class="date-input" aria-label="To date">
                 </div>
 
-                <!-- Stats. Counted from the trips below, so never typed by hand. -->
+                <!-- Stats. Counted from the trips below. -->
                 <div class="mini-stats">
                     <div class="mini-stat">
                         <p class="mini-stat-label">Trips</p>
@@ -56,124 +55,130 @@
                     </div>
                 </div>
 
-                <!-- One history-day per date (data-date must be YYYY-MM-DD).
-                     One trip-row per trip. data-minutes is the trip length and
-                     is used for the stats above. -->
-                <section class="history-day" data-date="2026-11-09">
-                    <h2 class="history-date">Mon, Nov 9, 2026</h2>
-                    <div class="card-vanit card-list card-outlined">
-                        <div class="van-row trip-row" data-minutes="46">
-                            <div class="trip-line"><span></span></div>
-                            <div class="trip-times">
-                                <span class="trip-in">IN 5:00 AM</span>
-                                <span class="trip-out">OUT 5:46 AM</span>
-                            </div>
-                            <div class="trip-meta">
-                                <span class="trip-duration">46 min</span>
-                                <span class="pill pill-completed">Completed</span>
-                            </div>
-                        </div>
-                        <div class="van-row trip-row" data-minutes="62">
-                            <div class="trip-line"><span></span></div>
-                            <div class="trip-times">
-                                <span class="trip-in">IN 6:20 AM</span>
-                                <span class="trip-out">OUT 7:22 AM</span>
-                            </div>
-                            <div class="trip-meta">
-                                <span class="trip-duration">62 min</span>
-                                <span class="pill pill-completed">Completed</span>
-                            </div>
-                        </div>
-                    </div>
-                </section>
-
-                <section class="history-day" data-date="2026-11-08">
-                    <h2 class="history-date">Sun, Nov 8, 2026</h2>
-                    <div class="card-vanit card-list card-outlined">
-                        <div class="van-row trip-row" data-minutes="45">
-                            <div class="trip-line"><span></span></div>
-                            <div class="trip-times">
-                                <span class="trip-in">IN 6:10 AM</span>
-                                <span class="trip-out">OUT 6:55 AM</span>
-                            </div>
-                            <div class="trip-meta">
-                                <span class="trip-duration">45 min</span>
-                                <span class="pill pill-completed">Completed</span>
-                            </div>
-                        </div>
-                        <div class="van-row trip-row" data-minutes="73">
-                            <div class="trip-line"><span></span></div>
-                            <div class="trip-times">
-                                <span class="trip-in">IN 7:02 AM</span>
-                                <span class="trip-out">OUT 8:15 AM</span>
-                            </div>
-                            <div class="trip-meta">
-                                <span class="trip-duration">73 min</span>
-                                <span class="pill pill-completed">Completed</span>
-                            </div>
-                        </div>
-                    </div>
-                </section>
+                <!-- One history-day per date, one trip-row per trip. Filled from the database. -->
+                <div id="history"></div>
 
                 <p class="text-muted-custom small mb-0 ms-1" id="no-records" hidden>No trips in this date range.</p>
 
-                <!-- Starts a trip: Dashboard -> Enable GPS -> Live Map -> End Trip -> back here -->
-                <div class="page-action">
-                    <a href="gps.html" class="btn btn-vanit-primary w-100">Start a Trip</a>
-                </div>
+                <!-- Starts a trip, or continues the one in progress: Dashboard -> Enable GPS -> Live Map -> End Trip -->
+                <div class="page-action" id="trip-action"></div>
 
             </div>
         </main>
 
     </div>
 
+    <script src="api.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
-    <!-- Date filter + stats. Frontend only: works on the trips already on the page. -->
     <script>
         (function () {
-            var fromInput = document.getElementById("date-from");
-            var toInput = document.getElementById("date-to");
-            var days = document.querySelectorAll(".history-day");
-            var noRecords = document.getElementById("no-records");
+            var fromInput = document.getElementById('date-from');
+            var toInput = document.getElementById('date-to');
+            var history = document.getElementById('history');
+            var noRecords = document.getElementById('no-records');
 
             // 226 -> "3h 46m", 45 -> "45m"
             function formatTotal(minutes) {
                 var h = Math.floor(minutes / 60);
                 var m = minutes % 60;
-                return h > 0 ? h + "h " + m + "m" : m + "m";
+                return h > 0 ? h + 'h ' + m + 'm' : m + 'm';
             }
 
-            function update() {
-                var from = fromInput.value;   // "YYYY-MM-DD", or "" if cleared
-                var to = toInput.value;
-                var trips = 0;
-                var minutes = 0;
-                var shownDays = 0;
-
-                days.forEach(function (day) {
-                    // YYYY-MM-DD text sorts the same way as the dates themselves
-                    var date = day.dataset.date;
-                    var inRange = (!from || date >= from) && (!to || date <= to);
-                    day.hidden = !inRange;
-                    if (!inRange) return;
-
-                    shownDays += 1;
-                    day.querySelectorAll("[data-minutes]").forEach(function (trip) {
-                        trips += 1;
-                        minutes += Number(trip.dataset.minutes);
+            function render(rows) {
+                history.innerHTML = '';
+                var byDate = {}, order = [];
+                rows.forEach(function (t) {
+                    if (!byDate[t.date]) { byDate[t.date] = []; order.push(t.date); }
+                    byDate[t.date].push(t);
+                });
+                order.forEach(function (date) {
+                    var section = document.createElement('section');
+                    section.className = 'history-day';
+                    section.innerHTML = '<h2 class="history-date"></h2>' +
+                        '<div class="card-vanit card-list card-outlined"></div>';
+                    section.querySelector('.history-date').textContent = VanItApi.fmtDay(date);
+                    var card = section.querySelector('.card-list');
+                    byDate[date].forEach(function (t) {
+                        var row = document.createElement('div');
+                        row.className = 'van-row trip-row';
+                        row.innerHTML =
+                            '<div class="trip-line"><span></span></div>' +
+                            '<div class="trip-times">' +
+                                '<span class="trip-in"></span>' +
+                                '<span class="trip-out"></span>' +
+                            '</div>' +
+                            '<div class="trip-meta">' +
+                                '<span class="trip-duration"></span>' +
+                                '<span class="pill pill-completed"></span>' +
+                            '</div>';
+                        row.querySelector('.trip-in').textContent = 'IN ' + VanItApi.fmtTime(t.inAt);
+                        row.querySelector('.trip-out').textContent = 'OUT ' + VanItApi.fmtTime(t.outAt);
+                        row.querySelector('.trip-duration').textContent = t.durationMinutes + ' min';
+                        row.querySelector('.pill').textContent = t.status === 'completed' ? 'Completed' : 'On the road';
+                        card.appendChild(row);
                     });
+                    history.appendChild(section);
                 });
 
-                document.getElementById("stat-trips").textContent = trips;
-                document.getElementById("stat-total").textContent = formatTotal(minutes);
-                document.getElementById("stat-average").textContent =
-                    (trips ? Math.round(minutes / trips) : 0) + " min";
-                noRecords.hidden = shownDays > 0;
+                var minutes = rows.reduce(function (sum, t) { return sum + t.durationMinutes; }, 0);
+                document.getElementById('stat-trips').textContent = rows.length;
+                document.getElementById('stat-total').textContent = formatTotal(minutes);
+                document.getElementById('stat-average').textContent =
+                    (rows.length ? Math.round(minutes / rows.length) : 0) + ' min';
+                noRecords.hidden = rows.length > 0;
             }
 
-            fromInput.addEventListener("change", update);
-            toInput.addEventListener("change", update);
-            update();
+            function load() {
+                VanItApi.get('/driver/trips?from=' + fromInput.value + '&to=' + toInput.value).then(function (data) {
+                    render(data.trips);
+                }).catch(showError);
+            }
+
+            function showError(err) {
+                var el = document.getElementById('load-error');
+                el.textContent = err.message;
+                el.hidden = false;
+            }
+
+            // Header, and the trip button: start a trip, or continue the one in progress
+            VanItApi.get('/driver/van').then(function (data) {
+                document.getElementById('van-label').textContent = 'Driver | Van ' + data.van.plate;
+                renderTripAction(data.van);
+            }).catch(showError);
+
+            function renderTripAction(van) {
+                var box = document.getElementById('trip-action');
+                box.innerHTML = '';
+                var note = null, btn = document.createElement('a');
+                btn.className = 'btn btn-vanit-primary w-100';
+                btn.href = 'gps.html';
+                btn.textContent = 'Start a Trip';
+
+                if (van.status === 'in') {
+                    note = 'Trip in progress: the van is IN. Set it OUT to continue.';
+                    btn.textContent = 'Continue trip';
+                } else if (van.status === 'out') {
+                    note = 'Trip in progress: the van is OUT. Open the live map to end the trip.';
+                    btn.href = 'driver-map.html';
+                    btn.textContent = 'Continue trip';
+                } else if (van.status === 'arrived') {
+                    note = 'Waiting for the admin to set the van IN.';
+                }
+
+                if (note) {
+                    var p = document.createElement('p');
+                    p.className = 'text-muted-custom small mb-2 ms-1';
+                    p.textContent = note;
+                    box.appendChild(p);
+                }
+                box.appendChild(btn);
+            }
+
+            toInput.value = VanItApi.today();
+            fromInput.value = VanItApi.addDays(toInput.value, -6);
+            fromInput.addEventListener('change', load);
+            toInput.addEventListener('change', load);
+            load();
         })();
     </script>
 </body>

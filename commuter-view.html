@@ -5,20 +5,21 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>VanIt | Available Vans</title>
 
+    <!-- Bootstrap (layout + dropdown/modal), Bootstrap Icons, Inter font, then our own style.css -->
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
     <link href="style.css" rel="stylesheet">
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
 </head>
 <body>
 
     <div class="app-shell">
         <header class="header">
-            <a href="index.html" class="back-btn"><i class="bi bi-chevron-left"></i></a>
+            <a href="index.html" class="back-btn" aria-label="Back"><i class="bi bi-chevron-left"></i></a>
             <div>
-                <p class="header-label mb-1">Olivarez Terminal</p>
+                <p class="header-label mb-1">Central Mall Olivarez</p>
                 <h1 class="header-title mb-0">Available Vans</h1>
             </div>
         </header>
@@ -34,78 +35,20 @@
                     <label class="role-option" for="route-san-pablo">San Pablo</label>
                 </div>
 
-                <!-- WAITING. -->
+                <p class="text-danger small mb-0 ms-1" id="load-error" hidden></p>
+
+                <!-- WAITING: vans IN and boarding -->
                 <section>
                     <h2 class="section-label">Waiting</h2>
-                    <div class="van-list">
-
-                        <!-- Lipa -->
-                        <div class="van-row d-flex justify-content-between align-items-center" data-route="lipa">
-                            <div>
-                                <div class="van-plate">ABC 1234</div>
-                                <div class="text-muted-custom">Avg. departure time: 15 mins left</div>
-                            </div>
-                            <div class="van-meter">
-                                <div class="van-meter-text">7/16 passengers</div>
-                                <div class="progress capacity-bar" role="progressbar" aria-label="Passengers boarded"
-                                     aria-valuenow="7" aria-valuemin="0" aria-valuemax="16">
-                                    <div class="progress-bar" style="width: 43.75%"></div>
-                                </div>
-                            </div>
-                        </div>
-                        <div class="van-row d-flex justify-content-between align-items-center" data-route="lipa">
-                            <div class="van-plate">XYZ 5678</div>
-                            <span class="pill pill-in">Waiting</span>
-                        </div>
-                        <div class="van-row d-flex justify-content-between align-items-center" data-route="lipa">
-                            <div class="van-plate">JKL 7890</div>
-                            <span class="pill pill-in">Waiting</span>
-                        </div>
-
-                        <!-- San Pablo -->
-                        <div class="van-row d-flex justify-content-between align-items-center" data-route="san-pablo">
-                            <div>
-                                <div class="van-plate">PQR 3344</div>
-                                <div class="text-muted-custom">Avg. departure time: 5 mins left</div>
-                            </div>
-                            <div class="van-meter">
-                                <div class="van-meter-text">12/16 passengers</div>
-                                <div class="progress capacity-bar" role="progressbar" aria-label="Passengers boarded"
-                                     aria-valuenow="12" aria-valuemin="0" aria-valuemax="16">
-                                    <div class="progress-bar" style="width: 75%"></div>
-                                </div>
-                            </div>
-                        </div>
-                        <div class="van-row d-flex justify-content-between align-items-center" data-route="san-pablo">
-                            <div class="van-plate">STU 5566</div>
-                            <span class="pill pill-in">Waiting</span>
-                        </div>
-
-                    </div>
+                    <div class="van-list" id="waiting-list"></div>
+                    <p class="text-muted-custom small mb-0 ms-1" id="no-waiting" hidden>No vans are boarding right now.</p>
                 </section>
 
-                <!-- DEPARTED -->
+                <!-- DEPARTED: vans OUT, with an ETA -->
                 <section>
                     <h2 class="section-label">Departed</h2>
-                    <div class="van-list">
-
-                        <div class="van-row d-flex justify-content-between align-items-center" data-route="lipa" data-plate="DEF 9012">
-                            <div>
-                                <div class="van-plate">DEF 9012</div>
-                                <div class="text-muted-custom">Heading to Lipa</div>
-                            </div>
-                            <span class="pill pill-out">ETA: 12 mins</span>
-                        </div>
-
-                        <div class="van-row d-flex justify-content-between align-items-center" data-route="san-pablo" data-plate="GHI 3456">
-                            <div>
-                                <div class="van-plate">GHI 3456</div>
-                                <div class="text-muted-custom">Heading to San Pablo</div>
-                            </div>
-                            <span class="pill pill-out">ETA: 30 mins</span>
-                        </div>
-
-                    </div>
+                    <div class="van-list" id="departed-list"></div>
+                    <p class="text-muted-custom small mb-0 ms-1" id="no-departed" hidden>No vans have departed yet.</p>
                     <p class="list-note">ETA based on GPS and Google Maps</p>
                 </section>
 
@@ -114,46 +57,99 @@
 
     </div>
 
-    <script>
-        // Shows only the vans of the selected route.
-        // Uses Bootstrap's d-none class (a plain "hidden" attribute loses to d-flex).
-        var routeInputs = document.querySelectorAll('input[name="route"]');
-        var vanRows = document.querySelectorAll('[data-route]');
-
-        function filterByRoute() {
-            var route = document.querySelector('input[name="route"]:checked').value;
-            vanRows.forEach(function (row) {
-                row.classList.toggle('d-none', row.dataset.route !== route);
-            });
-        }
-
-        routeInputs.forEach(function (input) {
-            input.addEventListener('change', filterByRoute);
-        });
-        filterByRoute();
-    </script>
+    <script src="api.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
     <script src="config.js"></script>
     <script src="maps.js"></script>
     <script>
-        // ETA of departed vans: driving time from the van's last shared location to the route
-        // destination (Google Routes API). A van with no live location keeps the sample ETA.
-        // The ETA is shown only after departure, as required.
         (function () {
-            VanItMaps.load().then(function () {
-                update();
-                setInterval(update, 30000);
-            }).catch(function () { /* keep sample ETAs */ });
+            var waitingList = document.getElementById('waiting-list');
+            var departedList = document.getElementById('departed-list');
+            var etas = {};            // plate -> minutes, from Google Routes
+            var mapsReady = false;
+            var vans = [];
 
-            function update() {
-                var vans = VanItMaps.store.active();
-                document.querySelectorAll('.van-row[data-plate]').forEach(function (row) {
-                    var van = vans.filter(function (v) { return v.plate === row.dataset.plate; })[0];
-                    if (!van) return;
-                    VanItMaps.etaMinutes(van, row.dataset.route).then(function (min) {
-                        row.querySelector('.pill-out').textContent = 'ETA: ' + min + (min === 1 ? ' min' : ' mins');
-                    }).catch(function () { /* keep previous text */ });
+            function selectedRoute() {
+                return document.querySelector('input[name="route"]:checked').value;
+            }
+
+            function row(v) {
+                var el = document.createElement('div');
+                el.className = 'van-row d-flex justify-content-between align-items-center';
+                el.dataset.route = v.route;
+                return el;
+            }
+
+            function render() {
+                var route = selectedRoute();
+                var shown = vans.filter(function (v) { return v.route === route; });
+                var waiting = shown.filter(function (v) { return v.status === 'in'; });
+                var departed = shown.filter(function (v) { return v.status === 'out'; });
+
+                waitingList.innerHTML = '';
+                waiting.forEach(function (v) {
+                    var el = row(v);
+                    var pct = v.capacity ? (v.boarded / v.capacity * 100) : 0;
+                    el.innerHTML =
+                        '<div><div class="van-plate"></div></div>' +
+                        '<div class="van-meter"><div class="van-meter-text"></div>' +
+                        '<div class="progress capacity-bar" role="progressbar" aria-label="Passengers boarded">' +
+                        '<div class="progress-bar"></div></div></div>';
+                    el.querySelector('.van-plate').textContent = v.plate;
+                    el.querySelector('.van-meter-text').textContent = v.boarded + '/' + v.capacity + ' passengers';
+                    el.querySelector('.progress-bar').style.width = pct + '%';
+                    waitingList.appendChild(el);
+                });
+                document.getElementById('no-waiting').hidden = waiting.length > 0;
+
+                departedList.innerHTML = '';
+                departed.forEach(function (v) {
+                    var el = row(v);
+                    el.innerHTML = '<div><div class="van-plate"></div>' +
+                                   '<div class="text-muted-custom"></div></div>' +
+                                   '<span class="pill pill-out"></span>';
+                    el.querySelector('.van-plate').textContent = v.plate;
+                    el.querySelector('.text-muted-custom').textContent = 'Heading to ' + (v.routeName || 'terminal');
+                    var eta = etas[v.plate];
+                    el.querySelector('.pill').textContent = eta
+                        ? 'ETA: ' + eta + (eta === 1 ? ' min' : ' mins')
+                        : 'ETA: not available';
+                    departedList.appendChild(el);
+                });
+                document.getElementById('no-departed').hidden = departed.length > 0;
+            }
+
+            function load() {
+                VanItApi.get('/board').then(function (data) {
+                    vans = data.vans;
+                    render();
+                    updateEtas();
+                }).catch(function (err) {
+                    var el = document.getElementById('load-error');
+                    el.textContent = err.message;
+                    el.hidden = false;
                 });
             }
+
+            // ETA only for departed vans that are sharing their GPS location
+            function updateEtas() {
+                if (!mapsReady) return;
+                vans.filter(function (v) { return v.status === 'out' && v.location; }).forEach(function (v) {
+                    VanItMaps.etaMinutes(v.location, v.route).then(function (min) {
+                        etas[v.plate] = min;
+                        render();
+                    }).catch(function () {});
+                });
+            }
+
+            document.querySelectorAll('input[name="route"]').forEach(function (input) {
+                input.addEventListener('change', render);
+            });
+
+            VanItMaps.load().then(function () { mapsReady = true; updateEtas(); }).catch(function () {});
+            load();
+            setInterval(load, 10000);
+            setInterval(updateEtas, 30000);
         })();
     </script>
 </body>

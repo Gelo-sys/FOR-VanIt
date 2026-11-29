@@ -13,12 +13,13 @@
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
     <link href="style.css" rel="stylesheet">
 </head>
-<body>
+<body data-auth="driver">
 
     <div class="app-shell">
         <header class="header">
+            <a href="driver.html" class="back-btn" aria-label="Back"><i class="bi bi-chevron-left"></i></a>
             <div>
-                <p class="header-label">Van ABC 1234</p>
+                <p class="header-label">Van <span id="van-plate"></span></p>
                 <h1 class="header-title">GPS Sharing</h1>
             </div>
         </header>
@@ -47,31 +48,37 @@
                     <button type="button" class="status-btn gps-off-btn" id="status-btn" aria-pressed="false">Status: Disabled</button>
                 </div>
 
-                <!-- Only visible while GPS is ON.-->
-                <div class="card-vanit page-action" id="departure" hidden>
+                <p class="text-muted-custom small ms-1 mb-0" id="out-note" hidden>
+                    This van is already OUT. <a href="driver-map.html">Open the live map to end the trip.</a>
+                </p>
+
+                <!-- Only visible while GPS is ON -->
+                <div class="page-action" id="departure" hidden>
+                    <div class="card-vanit">
                     <div class="field-label mb-0">Departure</div>
                     <button type="button" class="btn btn-vanit-out" data-bs-toggle="modal" data-bs-target="#confirm-out">Confirm OUT</button>
+                    </div>
                 </div>
 
             </div>
         </main>
     </div>
 
-    <!-- Confirmation pop-up: "Yes, Set OUT" starts the trip (GPS page) -->
+    <!-- Confirmation pop-up: "Yes, Set OUT" sets the van OUT and opens the live map -->
     <div class="modal fade" id="confirm-out" tabindex="-1" aria-labelledby="confirm-out-title" aria-hidden="true">
         <div class="modal-dialog modal-dialog-centered modal-confirm">
             <div class="modal-content">
                 <h2 class="modal-title" id="confirm-out-title">Set status to OUT?</h2>
-                <p class="text-muted-custom small mb-1">Van ABC 1234 will be marked as departed. The OUT time will be recorded in the departure history.</p>
-                <a href="driver-map.html" class="btn btn-confirm btn-confirm-out">Yes, Set OUT</a>
+                <p class="text-muted-custom small mb-1">The van will be marked as departed. The OUT time will be recorded in the trip history.</p>
+                <button type="button" class="btn btn-confirm btn-confirm-out" id="confirm-out-btn">Yes, Set OUT</button>
                 <button type="button" class="btn btn-cancel" data-bs-dismiss="modal">Cancel</button>
             </div>
         </div>
     </div>
 
-<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
-<script src="config.js"></script>
-<script src="maps.js"></script>
-<script src="gps.js"></script>
+    <script src="api.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="tracker.js"></script>
+    <script src="gps.js"></script>
 </body>
 </html>

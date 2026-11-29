@@ -13,7 +13,7 @@
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
     <link href="style.css" rel="stylesheet">
 </head>
-<body>
+<body data-auth="admin">
 
     <div class="app-shell">
         <!-- Header -->
@@ -37,27 +37,25 @@
 
                     <div>
                         <label for="plate-number" class="field-label">Plate number</label>
-                        <input type="text" id="plate-number" class="form-control input-vanit" placeholder="ABC 1234">
+                        <input type="text" id="plate-number" class="form-control input-vanit" autocomplete="off">
                     </div>
 
                     <div>
                         <label for="dedicated-account" class="field-label">Dedicated driver</label>
-                        <!-- Placeholder names. Later this list comes from the saved driver accounts. -->
+                        <!-- Filled from the driver accounts in the database -->
                         <select id="dedicated-account" class="form-select input-vanit">
                             <option value="" selected disabled>Select an account</option>
-                            <option>Jungkick S.</option>
-                            <option>Banana T.</option>
-                            <option>Applelina N.</option>
                         </select>
                     </div>
 
                 </div>
 
                 <p class="text-muted-custom small mb-0 ms-1">The plate number is used in the logbook.</p>
+                <p class="text-muted-custom small mb-0 ms-1" id="no-drivers" hidden>No driver accounts without a van. Create a driver account first.</p>
+                <p class="text-danger small mb-0 ms-1" id="form-error" hidden></p>
 
-                <!-- Frontend only: shows the toast, then goes back to the dashboard -->
                 <div class="page-action">
-                    <a href="admin.html" class="btn btn-vanit-primary w-100" data-toast="Successfully created a new van.">Save van</a>
+                    <button type="button" class="btn btn-vanit-primary w-100" id="save-btn">Save van</button>
                 </div>
 
             </div>
@@ -65,8 +63,52 @@
 
     </div>
 
+    <script src="api.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
     <script src="admin-menu.js"></script>
     <script src="toast.js"></script>
+    <script>
+        (function () {
+            var select = document.getElementById('dedicated-account');
+            var saveBtn = document.getElementById('save-btn');
+            var error = document.getElementById('form-error');
+
+            // Only driver accounts that do not have a van yet
+            VanItApi.get('/accounts?role=driver').then(function (data) {
+                var free = data.accounts.filter(function (a) { return !a.vanPlate; });
+                free.forEach(function (a) {
+                    var opt = document.createElement('option');
+                    opt.value = a.id;
+                    opt.textContent = a.fullName;
+                    select.appendChild(opt);
+                });
+                document.getElementById('no-drivers').hidden = free.length > 0;
+            }).catch(function (err) {
+                error.textContent = err.message;
+                error.hidden = false;
+            });
+
+            saveBtn.addEventListener('click', function () {
+                error.hidden = true;
+                if (!select.value) {
+                    error.textContent = 'Choose the dedicated driver.';
+                    error.hidden = false;
+                    return;
+                }
+                saveBtn.disabled = true;
+                VanItApi.post('/vans', {
+                    plate: document.getElementById('plate-number').value,
+                    driverId: select.value
+                }).then(function () {
+                    showToast('Successfully created a new van.');
+                    setTimeout(function () { location.href = 'admin.html'; }, 1200);
+                }).catch(function (err) {
+                    error.textContent = err.message;
+                    error.hidden = false;
+                    saveBtn.disabled = false;
+                });
+            });
+        })();
+    </script>
 </body>
 </html>

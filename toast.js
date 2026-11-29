@@ -1,12 +1,7 @@
 /* VanIt toast notification (the small green message at the top of the screen).
 
-   How to use it on any page:
-     1. Add <script src="toast.js"></script> just before </body>.
-     2. Then do ONE of these:
-          a) Put data-toast="Your message" on a button or link.
-             If it is a link (<a href="...">), the page shows the message first
-             and then goes to the link about 1.2 seconds later.
-          b) Call showToast("Your message") from your own JavaScript.
+   How to use it: add <script src="toast.js"></script> before the page script,
+   then call showToast("Your message") from your JavaScript.
 
    The look of the toast is in style.css (.toast-vanit).
    It needs Bootstrap Icons for the check mark. */
@@ -47,20 +42,4 @@
         }, duration || 3000);
     };
 
-    // Any element with data-toast="..." shows its message when clicked
-    document.addEventListener("click", function (event) {
-        var trigger = event.target.closest("[data-toast]");
-        if (!trigger) return;
-
-        window.showToast(trigger.getAttribute("data-toast"));
-
-        // For links: wait a moment so the message can be read, then follow the link
-        var href = trigger.getAttribute("href");
-        if (href) {
-            event.preventDefault();
-            setTimeout(function () {
-                window.location.href = href;
-            }, 1200);
-        }
-    });
 })();

@@ -1,0 +1,19 @@
+{
+  "users": [
+    {
+      "id": "c9577ce3-792b-48a0-84e7-33c2d2db64fb",
+      "username": "admin123",
+      "usernameLower": "admin123",
+      "passwordHash": "scrypt$afef6e163c0cb24fa7c05862738504b1$123a43cd8654a0a8613b4f5a0f36ad43d6763312427759b586b38aee79626dc3ceef7ad979821b49b90cbe5698755b676d7f5d805506b7bd8ebb06f14bec9ddb",
+      "role": "admin",
+      "firstName": "System",
+      "lastName": "Admin",
+      "middleName": "",
+      "suffix": "",
+      "createdAt": "2026-11-29T17:15:09.556Z"
+    }
+  ],
+  "vans": [],
+  "trips": [],
+  "sessions": []
+}

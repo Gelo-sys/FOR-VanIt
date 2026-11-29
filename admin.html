@@ -13,7 +13,7 @@
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
     <link href="style.css" rel="stylesheet">
 </head>
-<body>
+<body data-auth="admin">
 
     <div class="app-shell">
         <!-- Header -->
@@ -32,8 +32,7 @@
         <main class="main">
             <div class="content">
 
-                <!-- Stat cards. The numbers are counted from the van list below
-                     by the script at the bottom, so you never type them by hand. -->
+                <!-- Stat cards. Counted from the van list by the script below. -->
                 <div class="stat-grid">
                     <div class="stat-card stat-arrived">
                         <p class="stat-label">Waiting</p>
@@ -84,85 +83,78 @@
                     </div>
                 </div>
 
-                <!-- Van list. To add a van, copy one van-row.
-                     Each row needs data-status: arrived, in, out or ended.
-                     Pills: pill-arrived (Arrived), pill-in (IN), pill-out (OUT), pill-ended (Trip ended) -->
-                <div class="card-vanit card-list" id="van-list">
-                    <div class="van-row" data-status="in">
-                        <div>
-                            <p class="van-plate">ABC 1234</p>
-                            <p class="van-info">Lipa</p>
-                        </div>
-                        <span class="pill pill-in">IN</span>
-                    </div>
-                    <div class="van-row" data-status="out">
-                        <div>
-                            <p class="van-plate">XYZ 5678</p>
-                            <p class="van-info">San Pablo</p>
-                        </div>
-                        <span class="pill pill-out">OUT</span>
-                    </div>
-                    <div class="van-row" data-status="arrived">
-                        <div>
-                            <p class="van-plate">DEF 9012</p>
-                            <p class="van-info">Lipa</p>
-                        </div>
-                        <span class="pill pill-arrived">Waiting</span>
-                    </div>
-                    <div class="van-row" data-status="in">
-                        <div>
-                            <p class="van-plate">GHI 3456</p>
-                            <p class="van-info">San Pablo</p>
-                        </div>
-                        <span class="pill pill-in">IN</span>
-                    </div>
-                    <div class="van-row" data-status="out">
-                        <div>
-                            <p class="van-plate">JKL 7890</p>
-                            <p class="van-info">Lipa</p>
-                        </div>
-                        <span class="pill pill-out">OUT</span>
-                    </div>
-                </div>
+                <!-- Van list. Filled from the database. Pills: Waiting, IN, OUT, Trip ended -->
+                <div class="card-vanit card-list" id="van-list"></div>
+                <p class="text-muted-custom small mb-0 ms-1" id="no-vans" hidden>No vans registered yet.</p>
+                <p class="text-danger small mb-0 ms-1" id="load-error" hidden></p>
 
             </div>
         </main>
 
     </div>
 
+    <script src="api.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
     <script src="admin-menu.js"></script>
-    <!-- Dashboard numbers. Frontend only: counts the rows in the van list. -->
     <script>
         (function () {
-            var statuses = ["arrived", "in", "out", "ended"];
-            var counts = { arrived: 0, in: 0, out: 0, ended: 0 };
+            var statuses = ['arrived', 'in', 'out', 'ended'];
+            var pillClass = { arrived: 'pill-arrived', in: 'pill-in', out: 'pill-out', ended: 'pill-ended' };
+            var labels = VanItApi.STATUS_LABELS;
+            var list = document.getElementById('van-list');
 
-            // 1. Count the vans in each status
-            document.querySelectorAll("#van-list [data-status]").forEach(function (row) {
-                if (row.dataset.status in counts) {
-                    counts[row.dataset.status] += 1;
-                }
-            });
+            function render(vans) {
+                var counts = { arrived: 0, in: 0, out: 0, ended: 0 };
+                vans.forEach(function (v) { if (v.status in counts) counts[v.status] += 1; });
 
-            // 2. Write the numbers into the stat cards and above the bars
-            statuses.forEach(function (status) {
-                document.querySelectorAll('[data-stat="' + status + '"]').forEach(function (el) {
-                    el.textContent = counts[status];
+                statuses.forEach(function (status) {
+                    document.querySelectorAll('[data-stat="' + status + '"]').forEach(function (el) {
+                        el.textContent = counts[status];
+                    });
                 });
-            });
 
-            // 3. Size the bars: the biggest count gets the full --bar-max height
-            var biggest = Math.max(1, counts.arrived, counts.in, counts.out, counts.ended);
-            statuses.forEach(function (status) {
-                var bar = document.querySelector('[data-bar="' + status + '"]');
-                bar.style.height = "calc(var(--bar-max) * " + (counts[status] / biggest) + ")";
-            });
+                // The biggest count gets the full --bar-max height
+                var biggest = Math.max(1, counts.arrived, counts.in, counts.out, counts.ended);
+                statuses.forEach(function (status) {
+                    document.querySelector('[data-bar="' + status + '"]').style.height =
+                        'calc(var(--bar-max) * ' + (counts[status] / biggest) + ')';
+                });
 
-            // Screen readers get the same numbers as one sentence
-            document.getElementById("fleet-chart").setAttribute("aria-label",
-                "Fleet status today: " + counts.arrived + " arrived, " + counts.in + " IN, " +
-                counts.out + " OUT, " + counts.ended + " trip ended");
+                document.getElementById('fleet-chart').setAttribute('aria-label',
+                    'Fleet status today: ' + counts.arrived + ' waiting, ' + counts.in + ' IN, ' +
+                    counts.out + ' OUT, ' + counts.ended + ' trip ended');
+
+                list.innerHTML = '';
+                vans.forEach(function (v) {
+                    var row = document.createElement('div');
+                    row.className = 'van-row';
+                    row.dataset.status = v.status;
+                    row.innerHTML =
+                        '<div><p class="van-plate"></p><p class="van-info"></p></div>' +
+                        '<span class="pill"></span>';
+                    row.querySelector('.van-plate').textContent = v.plate;
+                    row.querySelector('.van-info').textContent =
+                        (v.routeName || 'No route yet') + ' | ' + (v.driverName || 'No driver');
+                    var pill = row.querySelector('.pill');
+                    pill.classList.add(pillClass[v.status]);
+                    pill.textContent = labels[v.status];
+                    list.appendChild(row);
+                });
+                document.getElementById('no-vans').hidden = vans.length > 0;
+            }
+
+            function load() {
+                VanItApi.get('/vans').then(function (data) {
+                    render(data.vans);
+                }).catch(function (err) {
+                    var el = document.getElementById('load-error');
+                    el.textContent = err.message;
+                    el.hidden = false;
+                });
+            }
+
+            load();
+            setInterval(load, 10000);
         })();
     </script>
 </body>
