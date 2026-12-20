@@ -1,9 +1,12 @@
 // VanIt server: serves the pages in this folder and the JSON API under /api.
-// Start with:  npm install  then  npm start   (opens on http://localhost:3000)
+// Start with:  npm install  then  npm start   (needs DATABASE_URL, see README)
+
+require('dotenv').config();   // reads a local .env file if there is one (Render uses real environment variables)
 
 const path = require('path');
 const express = require('express');
 const api = require('./routes/api');
+const db = require('./lib/db');
 const { ensureAdmin } = require('./lib/seed');
 
 const PORT = process.env.PORT || 2422;
@@ -26,11 +29,21 @@ app.use(express.static(path.join(__dirname), { dotfiles: 'deny', extensions: ['h
 
 app.use(function (err, req, res, next) {
     if (err.type === 'entity.parse.failed') return res.status(400).json({ error: 'Invalid request data.' });
+    // Postgres "bad value" errors: invalid text for a date or uuid
+    if (['22007', '22008', '22P02'].indexOf(err.code) !== -1) return res.status(400).json({ error: 'Invalid request data.' });
     console.error(err);
     res.status(500).json({ error: 'Something went wrong on the server.' });
 });
 
-ensureAdmin();
-app.listen(PORT, function () {
-    console.log('VanIt running at http://localhost:' + PORT);
+async function start() {
+    await db.init();       // create the tables on first run
+    await ensureAdmin();   // create the admin login on first run
+    app.listen(PORT, function () {
+        console.log('VanIt running on port ' + PORT);
+    });
+}
+
+start().catch(function (err) {
+    console.error('VanIt could not start:', err);
+    process.exit(1);
 });

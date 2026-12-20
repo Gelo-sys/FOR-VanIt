@@ -1,14 +1,17 @@
 {
   "name": "vanit",
   "version": "1.0.0",
-  "description": "VanIt vanpool dispatch: Express backend with a JSON file database",
+  "description": "VanIt vanpool dispatch: Express backend with a PostgreSQL database",
   "main": "server.js",
   "private": true,
   "scripts": {
-    "start": "node server.js"
+    "start": "node server.js",
+    "migrate:json": "node scripts/migrate-json.js"
   },
   "license": "UNLICENSED",
   "dependencies": {
-    "express": "^4.22.3"
+    "dotenv": "^16.4.5",
+    "express": "^4.22.3",
+    "pg": "^8.13.0"
   }
 }

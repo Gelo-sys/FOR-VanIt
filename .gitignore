@@ -361,3 +361,10 @@ MigrationBackup/
 
 # Fody - auto-generated XML schema
 FodyWeavers.xsd
+
+# Local secrets
+.env
+
+# Old JSON database (data now lives in PostgreSQL)
+data/db.json
+data/db.json.tmp

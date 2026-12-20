@@ -5,32 +5,48 @@ trip status and share GPS, and admins register vans and read the reports.
 
 ## Run it
 
-Needs Node.js 18 or newer.
+Needs Node.js 18 or newer and a PostgreSQL database (a free one from [Neon](https://neon.tech) or [Supabase](https://supabase.com) works well).
+
+1. Copy `.env.example` to `.env` and put your database connection string in `DATABASE_URL`.
+2. Then:
 
 ```
 npm install
 npm start
 ```
 
-Open http://localhost:2422
+Open [http://localhost:2422](http://localhost:2422)
 
-The Google map needs a key in `config.js` (copy `config.example.js`). Without it the
-live map pages show a message instead of the map.
+The tables and the admin account are created automatically the first time the server starts.
+
+The Google map needs a key in `config.js` (copy `config.example.js`). Without it the live map pages show a message instead of the map.
+
+## Deploy on Render
+
+Create a Web Service from this repo (build command `npm install`, start command `npm start`), then add these under **Environment**:
+
+| Variable | Value |
+| -------- | ----- |
+| `DATABASE_URL` | the connection string from Neon / Supabase |
+| `ADMIN_PASSWORD` | (optional) the password for the first admin account |
+
+Never commit the connection string. Render's free web service has no permanent disk, which is why the data lives in a cloud database.
 
 ## Admin login
 
 | Username | Password |
-|----------|----------|
-| admin123 | admin123 |
+| -------- | -------- |
+| admin123 | admin123 (or the value of `ADMIN_PASSWORD` if it was set before the first start) |
 
-Change this password before real use. The account is created the first time the
-server starts, and it lives in `data/db.json`.
+Change this password before real use. The account is created the first time the server starts.
 
 ## The database
 
-All data is in `data/db.json`: `users` (admins and drivers), `vans`, `trips` and
-`sessions`. The server rewrites this file after every change. To make a new empty
-database, stop the server, delete the file, and start the server again. The admin login is recreated.
+PostgreSQL, with four tables: `users` (admins and drivers), `vans`, `trips` and `sessions`. The layout is in `lib/schema.sql` and is applied automatically on start.
+
+- **Move old data in:** if you have a `data/db.json` from the old version, run `npm run migrate:json` once (it needs `DATABASE_URL`). It is safe to run twice. Login sessions are not copied, so everyone logs in again.
+- **Start empty:** drop the four tables (or the whole database) and restart the server. The admin login is recreated.
+- **Local Postgres without SSL:** set `DATABASE_SSL=false` in `.env`.
 
 ## Van status
 
